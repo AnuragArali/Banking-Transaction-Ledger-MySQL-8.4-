@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SQL Ledger Studio — MySQL 8.4 Basics, Triggers & Procedures</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">SQL</div>
+      <div>
+        <h1>SQL Ledger Studio</h1>
+        <p class="subtitle">MySQL 8.4 Banking &amp; Transaction Ledger · Basics of SQL · Triggers · Stored Procedures</p>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <div id="connStatusPill" class="status-pill disconnected">Checking MySQL...</div>
+      <div id="schemaStatusPill" class="status-pill neutral">Schema: Unknown</div>
+      <button id="btnOpenConnectModal" class="btn btn-secondary" type="button">MySQL Connection</button>
+      <button id="btnInitDb" class="btn btn-primary" type="button">Initialize / Reset DB</button>
+    </div>
+  </header>
+
+  <div id="setupBanner" class="setup-banner hidden">
+    <div class="setup-banner-text">
+      <strong id="setupBannerTitle">Connect to your local MySQL 8.4 server</strong>
+      <span id="setupBannerDesc">Enter your MySQL credentials to initialize <code>ledger_db</code> (6 tables, 3 views, 5 triggers, 5 stored procedures, and seed data).</span>
+    </div>
+    <div class="setup-banner-actions">
+      <button id="btnBannerConnect" class="btn btn-primary" type="button">Connect MySQL 8.4</button>
+      <button id="btnBannerInit" class="btn btn-accent hidden" type="button">Create &amp; Seed ledger_db</button>
+    </div>
+  </div>
+
+  <nav class="tabs-bar" aria-label="Primary Views">
+    <button class="tab-btn active" data-tab="sql-lab" type="button">1. SQL Console &amp; Basics Lab</button>
+    <button class="tab-btn" data-tab="triggers" type="button">2. Triggers (Where Used &amp; Demos)</button>
+    <button class="tab-btn" data-tab="procedures" type="button">3. Stored Procedures &amp; ACID</button>
+    <button class="tab-btn" data-tab="tables" type="button">4. Live Tables &amp; Views</button>
+    <button class="tab-btn" data-tab="schema" type="button">5. Schema, ER Map &amp; DDL</button>
+  </nav>
+
+  <main class="workspace">
+    <!-- Left / Main Panel -->
+    <section class="main-panel">
+      <!-- TAB 1: SQL CONSOLE & BASICS LAB -->
+      <div id="tab-sql-lab" class="tab-pane active">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Interactive MySQL 8.4 Console</h2>
+              <p class="muted">Run raw SQL queries, JOINs, aggregations, Views, <code>CALL</code> procedures, or <code>INSERT/UPDATE/DELETE</code> statements that trigger live MySQL rules. Press <kbd>Ctrl</kbd>+<kbd>Enter</kbd> to execute.</p>
+            </div>
+            <div class="console-controls">
+              <label class="toggle-label">
+                <input type="checkbox" id="chkReadOnly" />
+                <span>Read-Only Mode</span>
+              </label>
+              <button id="btnClearSql" class="btn btn-ghost btn-sm" type="button">Clear</button>
+              <button id="btnRunSql" class="btn btn-primary" type="button">Run SQL</button>
+            </div>
+          </div>
+
+          <div class="quick-chips">
+            <span class="chip-label">Quick Inspect:</span>
+            <button class="chip-btn" data-db-sql="true" data-sql="SHOW TABLES FROM ledger_db;" type="button">SHOW TABLES</button>
+            <button class="chip-btn" data-db-sql="true" data-sql="SHOW TRIGGERS FROM ledger_db;" type="button">SHOW TRIGGERS</button>
+            <button class="chip-btn" data-db-sql="true" data-sql="SHOW PROCEDURE STATUS WHERE Db = 'ledger_db';" type="button">SHOW PROCEDURES</button>
+            <button class="chip-btn" data-sql="SELECT * FROM v_account_portfolio ORDER BY balance DESC;" type="button">v_account_portfolio</button>
+            <button class="chip-btn" data-sql="SELECT * FROM audit_log ORDER BY audit_id DESC LIMIT 15;" type="button">audit_log</button>
+            <button class="chip-btn" data-sql="SELECT * FROM fraud_alerts ORDER BY alert_id DESC;" type="button">fraud_alerts</button>
+          </div>
+
+          <textarea id="sqlEditor" class="sql-editor" spellcheck="false">SELECT a.account_no,
+       c.full_name AS customer,
+       b.branch_name,
+       a.account_type,
+       a.acct_status,
+       a.balance,
+       (a.balance - a.min_balance) AS withdrawable
+FROM accounts a
+INNER JOIN customers c ON c.customer_id = a.customer_id
+INNER JOIN branches  b ON b.branch_id   = a.branch_id
+ORDER BY a.balance DESC;</textarea>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>SQL Query Result Sets</h2>
+              <p id="consoleResultMeta" class="muted">Execute any SQL query above or pick a curated Basics of SQL example below.</p>
+            </div>
+          </div>
+          <div id="consoleResultsContainer" class="results-container">
+            <div class="empty-state">Run a SQL query to inspect live MySQL 8.4 output tables here.</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Basics of SQL Curriculum (Click to Load &amp; Run)</h2>
+              <p class="muted">Covers <code>SELECT</code>, <code>WHERE</code>, <code>LIKE</code>, <code>BETWEEN</code>, <code>INNER/LEFT JOIN</code>, <code>GROUP BY</code>, <code>HAVING</code>, Subqueries, CTEs, Window Functions, and Views.</p>
+            </div>
+          </div>
+          <div id="basicsCatalogGrid" class="basics-grid"></div>
+        </div>
+      </div>
+
+      <!-- TAB 2: TRIGGERS -->
+      <div id="tab-triggers" class="tab-pane">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>MySQL Triggers — Where Each Trigger Is Used</h2>
+              <p class="muted">All 5 triggers live inside MySQL 8.4 (<code>02_triggers.sql</code>) and fire automatically on <code>INSERT</code>, <code>UPDATE</code>, and <code>DELETE</code> — whether triggered by a Stored Procedure or a direct query in the SQL Console.</p>
+            </div>
+          </div>
+          <div id="triggersWhereMatrix" class="matrix-wrap"></div>
+          <div id="triggerDemoBanner" class="trigger-demo-banner hidden"></div>
+          <div id="triggersCardsContainer" class="spec-grid"></div>
+        </div>
+
+        <div class="two-col-grid">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Live Trigger Audit Trail (<code>audit_log</code>)</h3>
+                <p class="muted">Populated automatically by <code>trg_after_tx_sync_and_audit</code> &amp; <code>trg_after_account_status_audit</code>.</p>
+              </div>
+              <button class="btn btn-ghost btn-sm refresh-dash-btn" type="button">Refresh</button>
+            </div>
+            <div id="auditLogTableWrap" class="table-scroll"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>High-Value Fraud Alerts (<code>fraud_alerts</code>)</h3>
+                <p class="muted">Populated automatically by <code>trg_after_tx_sync_and_audit</code> when <code>amount &gt;= 50,000</code>.</p>
+              </div>
+              <button class="btn btn-ghost btn-sm refresh-dash-btn" type="button">Refresh</button>
+            </div>
+            <div id="fraudAlertsTableWrap" class="table-scroll"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: STORED PROCEDURES -->
+      <div id="tab-procedures" class="tab-pane">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Stored Procedures — Where Used &amp; Interactive Execution</h2>
+              <p class="muted">Every banking workflow invokes a MySQL 8.4 Stored Procedure using <code>CALL</code>, <code>IN/OUT</code> parameters, row locking (<code>FOR UPDATE</code>), <code>START TRANSACTION</code>, <code>EXIT HANDLER</code> rollbacks, and cursors.</p>
+            </div>
+          </div>
+
+          <div class="workbench-grid">
+            <!-- Deposit / Withdraw -->
+            <form id="formTx" class="mini-form">
+              <div class="form-title">
+                <h4>1. Deposit / Withdraw</h4>
+                <code>CALL sp_deposit_or_withdraw(...)</code>
+              </div>
+              <label>Account
+                <select name="account_id" id="txAccountSelect" required></select>
+              </label>
+              <div class="form-row-2">
+                <label>Type
+                  <select name="tx_type">
+                    <option value="DEPOSIT">DEPOSIT</option>
+                    <option value="WITHDRAWAL">WITHDRAWAL</option>
+                  </select>
+                </label>
+                <label>Amount (INR)
+                  <input type="number" name="amount" step="0.01" min="1" value="2500" required />
+                </label>
+              </div>
+              <label>Description
+                <input type="text" name="description" value="Counter transaction via procedure" />
+              </label>
+              <button class="btn btn-primary" type="submit">Execute sp_deposit_or_withdraw</button>
+            </form>
+
+            <!-- Atomic Fund Transfer -->
+            <form id="formTransfer" class="mini-form">
+              <div class="form-title">
+                <h4>2. Atomic Fund Transfer (ACID)</h4>
+                <code>CALL sp_transfer_funds(...)</code>
+              </div>
+              <div class="form-row-2">
+                <label>From Account
+                  <select name="from_account_id" id="xferFromSelect" required></select>
+                </label>
+                <label>To Account
+                  <select name="to_account_id" id="xferToSelect" required></select>
+                </label>
+              </div>
+              <div class="form-row-2">
+                <label>Amount (INR)
+                  <input type="number" name="amount" step="0.01" min="1" value="3000" required />
+                </label>
+                <label>Note
+                  <input type="text" name="note" value="Atomic P2P transfer" />
+                </label>
+              </div>
+              <div class="btn-row">
+                <button class="btn btn-primary" type="submit">Execute sp_transfer_funds</button>
+                <button id="btnDemoRollback" class="btn btn-danger-outline" type="button" title="Attempts transfer to FROZEN account #5 so trigger blocks leg 2 and EXIT HANDLER rolls back leg 1">Demo ACID Rollback (FROZEN Target)</button>
+              </div>
+            </form>
+
+            <!-- Open Account -->
+            <form id="formOpenAccount" class="mini-form">
+              <div class="form-title">
+                <h4>3. Open New Account</h4>
+                <code>CALL sp_open_account(...)</code>
+              </div>
+              <div class="form-row-2">
+                <label>Customer
+                  <select name="customer_id" id="openCustSelect" required></select>
+                </label>
+                <label>Branch
+                  <select name="branch_id" id="openBranchSelect" required></select>
+                </label>
+              </div>
+              <div class="form-row-2">
+                <label>Account Type
+                  <select name="account_type">
+                    <option value="SAVINGS">SAVINGS (Min 1,000)</option>
+                    <option value="CHECKING">CHECKING (Min 500)</option>
+                    <option value="FIXED_DEPOSIT">FIXED_DEPOSIT (Min 5,000)</option>
+                  </select>
+                </label>
+                <label>Opening Deposit
+                  <input type="number" name="initial_deposit" step="0.01" min="1" value="5000" required />
+                </label>
+              </div>
+              <button class="btn btn-primary" type="submit">Execute sp_open_account</button>
+            </form>
+
+            <!-- Monthly Interest Cursor & Statement -->
+            <div class="mini-form stack-forms">
+              <form id="formInterest" class="sub-form">
+                <div class="form-title">
+                  <h4>4. Batch Monthly Interest (Cursor)</h4>
+                  <code>CALL sp_apply_monthly_interest(...)</code>
+                </div>
+                <div class="inline-form">
+                  <label>High-Bal Bonus Rate (%)
+                    <input type="number" name="bonus_rate" step="0.1" min="0" max="10" value="0.50" required />
+                  </label>
+                  <button class="btn btn-accent" type="submit">Run Interest Cursor</button>
+                </div>
+              </form>
+
+              <form id="formStatement" class="sub-form">
+                <div class="form-title">
+                  <h4>5. Account Statement (Window Function)</h4>
+                  <code>CALL sp_get_account_statement(...)</code>
+                </div>
+                <div class="inline-form">
+                  <label>Account
+                    <select name="account_id" id="stmtAccountSelect" required></select>
+                  </label>
+                  <button class="btn btn-secondary" type="submit">Fetch Statement</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+
+        <div id="statementResultCard" class="card hidden">
+          <div class="card-header">
+            <div>
+              <h3>Stored Procedure Result: <code>sp_get_account_statement</code></h3>
+              <p class="muted">Multi-result-set output showing joined account summary and chronological window-function running net flow.</p>
+            </div>
+          </div>
+          <div id="statementResultWrap"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Stored Procedure Specifications &amp; Source DDL</h2>
+              <p class="muted">Read directly from <code>sql/03_procedures.sql</code>.</p>
+            </div>
+          </div>
+          <div id="proceduresCardsContainer" class="spec-grid"></div>
+        </div>
+      </div>
+
+      <!-- TAB 4: LIVE TABLES & VIEWS -->
+      <div id="tab-tables" class="tab-pane">
+        <div id="kpiGrid" class="kpi-grid"></div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3>Accounts Portfolio (<code>SELECT * FROM v_account_portfolio</code>)</h3>
+              <p class="muted">Status changes execute <code>UPDATE accounts SET acct_status = ...</code>, firing <code>trg_before_account_update_guard</code> (blocks closing non-zero accounts) and <code>trg_after_account_status_audit</code>.</p>
+            </div>
+            <button class="btn btn-ghost btn-sm refresh-dash-btn" type="button">Refresh</button>
+          </div>
+          <div id="accountsTableWrap" class="table-scroll"></div>
+        </div>
+
+        <div class="two-col-grid">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Customers Directory</h3>
+                <p class="muted">Deleting a customer with accounts is blocked by <code>trg_before_customer_delete_guard</code>. Unbanked customers (0 accounts) can be deleted.</p>
+              </div>
+            </div>
+            <form id="formCreateCustomer" class="inline-create-form">
+              <input type="text" name="full_name" placeholder="Full Name" required />
+              <input type="email" name="email" placeholder="Email" required />
+              <input type="text" name="phone" placeholder="Phone (+91-...)" required />
+              <input type="text" name="city" placeholder="City" required />
+              <button class="btn btn-primary btn-sm" type="submit">INSERT Customer</button>
+            </form>
+            <div id="customersTableWrap" class="table-scroll"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Branch Rollup (<code>v_branch_summary</code>)</h3>
+                <p class="muted">Live <code>LEFT JOIN</code> + <code>GROUP BY</code> aggregation view.</p>
+              </div>
+            </div>
+            <div id="branchesTableWrap" class="table-scroll"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3>Recent Transaction Ledger (<code>v_transaction_ledger</code>)</h3>
+              <p class="muted">Latest 40 financial events across all accounts.</p>
+            </div>
+          </div>
+          <div id="transactionsTableWrap" class="table-scroll"></div>
+        </div>
+      </div>
+
+      <!-- TAB 5: SCHEMA & ER MAP -->
+      <div id="tab-schema" class="tab-pane">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Normalized 3NF Relational Schema &amp; Trigger/Procedure Flow</h2>
+              <p class="muted">Six InnoDB tables enforcing Foreign Keys, <code>CHECK</code> constraints, and automated trigger pipelines.</p>
+            </div>
+          </div>
+
+          <div class="er-diagram">
+            <div class="er-node">
+              <div class="er-title">branches</div>
+              <ul>
+                <li><strong>PK</strong> branch_id</li>
+                <li><strong>UQ</strong> branch_code, ifsc_code</li>
+                <li>branch_name, city</li>
+              </ul>
+            </div>
+            <div class="er-arrow">1 ──&lt; N</div>
+            <div class="er-node highlight-node">
+              <div class="er-title">accounts</div>
+              <ul>
+                <li><strong>PK</strong> account_id · <strong>UQ</strong> account_no</li>
+                <li><strong>FK</strong> customer_id, branch_id</li>
+                <li>balance, min_balance, acct_status</li>
+                <li class="er-tag">Triggers: BEFORE/AFTER UPDATE</li>
+              </ul>
+            </div>
+            <div class="er-arrow">N &gt;── 1</div>
+            <div class="er-node">
+              <div class="er-title">customers</div>
+              <ul>
+                <li><strong>PK</strong> customer_id</li>
+                <li><strong>UQ</strong> email, phone</li>
+                <li>full_name, kyc_status, risk_tier</li>
+                <li class="er-tag">Trigger: BEFORE DELETE</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="er-diagram er-second-row">
+            <div class="er-node highlight-node">
+              <div class="er-title">transactions</div>
+              <ul>
+                <li><strong>PK</strong> tx_id · tx_ref</li>
+                <li><strong>FK</strong> account_id, counterparty_account_id</li>
+                <li>tx_type, amount, balance_after</li>
+                <li class="er-tag">Triggers: BEFORE &amp; AFTER INSERT</li>
+              </ul>
+            </div>
+            <div class="er-arrow">Trigger Writes ──&gt;</div>
+            <div class="er-node audit-node">
+              <div class="er-title">audit_log</div>
+              <ul>
+                <li><strong>PK</strong> audit_id</li>
+                <li>table_name, record_id, action_type</li>
+                <li>trigger_name, old_value, new_value</li>
+              </ul>
+            </div>
+            <div class="er-arrow">&amp; &gt;= 50k ──&gt;</div>
+            <div class="er-node alert-node">
+              <div class="er-title">fraud_alerts</div>
+              <ul>
+                <li><strong>PK</strong> alert_id</li>
+                <li><strong>FK</strong> tx_id, account_id</li>
+                <li>alert_type, severity, amount</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="two-col-grid">
+          <div class="card">
+            <div class="card-header">
+              <h3><code>01_schema.sql</code></h3>
+              <button class="btn btn-ghost btn-sm" id="btnCopySchema" type="button">Copy SQL</button>
+            </div>
+            <pre id="schemaSqlViewer" class="code-block"></pre>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <h3><code>04_views_and_basics.sql</code></h3>
+              <button class="btn btn-ghost btn-sm" id="btnCopyViews" type="button">Copy SQL</button>
+            </div>
+            <pre id="viewsSqlViewer" class="code-block"></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Persistent Live SQL Telemetry Inspector -->
+    <aside class="inspector-panel" aria-label="Live SQL Execution Telemetry">
+      <div class="inspector-header">
+        <div>
+          <h3>Live SQL Telemetry</h3>
+          <p class="muted">Every click shows exact MySQL SQL, duration, <code>OUT</code> variables &amp; triggers fired.</p>
+        </div>
+        <span id="telemetryStatusBadge" class="badge badge-neutral">IDLE</span>
+      </div>
+
+      <div id="telemetryEmpty" class="inspector-empty">
+        Run any query, trigger test, or stored procedure to see the exact SQL sent to MySQL 8.4 and the triggers that fired in real time.
+      </div>
+
+      <div id="telemetryContent" class="inspector-body hidden">
+        <div class="telemetry-meta">
+          <span id="telemetryDuration">0 ms</span>
+          <span id="telemetryProc"></span>
+        </div>
+
+        <div class="telemetry-section">
+          <div class="section-head">
+            <span>Executed SQL</span>
+            <div class="mini-actions">
+              <button id="btnCopyLastSql" class="link-btn" type="button">Copy</button>
+              <button id="btnSendToConsole" class="link-btn" type="button">Open in Console</button>
+            </div>
+          </div>
+          <pre id="telemetrySql" class="code-block compact"></pre>
+        </div>
+
+        <div id="telemetryErrorBox" class="telemetry-error hidden"></div>
+        <div id="telemetryOutBox" class="telemetry-out hidden"></div>
+
+        <div class="telemetry-section">
+          <div class="section-head">
+            <span>Triggers Fired During This Execution</span>
+            <span id="telemetryTriggerCount" class="badge badge-info">0</span>
+          </div>
+          <div id="telemetryTriggersList" class="triggers-fired-list"></div>
+        </div>
+
+        <div id="telemetryAlertsBox" class="telemetry-section hidden">
+          <div class="section-head">
+            <span>Fraud Alerts Raised by Trigger</span>
+          </div>
+          <div id="telemetryAlertsList" class="triggers-fired-list"></div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- MySQL Connection Modal -->
+  <div id="connectModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="connectModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="connectModalTitle">Connect to Local MySQL 8.4</h3>
+        <button id="btnCloseModal" class="btn btn-ghost btn-sm" type="button">Close</button>
+      </div>
+      <form id="formConnect" class="modal-form">
+        <div class="form-row-2">
+          <label>Host
+            <input type="text" name="host" id="connHost" value="127.0.0.1" required />
+          </label>
+          <label>Port
+            <input type="number" name="port" id="connPort" value="3306" required />
+          </label>
+        </div>
+        <div class="form-row-2">
+          <label>MySQL Username
+            <input type="text" name="user" id="connUser" value="root" required />
+          </label>
+          <label>Database Name
+            <input type="text" name="database" id="connDatabase" value="ledger_db" required />
+          </label>
+        </div>
+        <label>MySQL Password
+          <input type="password" name="password" id="connPassword" placeholder="Enter your local MySQL 8.4 password" />
+        </label>
+        <label id="savedPasswordRow" class="toggle-label hidden">
+          <input type="checkbox" id="connUseSavedPassword" />
+          <span>Keep currently saved MySQL password when password field is blank</span>
+        </label>
+        <label class="toggle-label">
+          <input type="checkbox" name="save_env" id="connSaveEnv" />
+          <span>Save credentials to local <code>.env</code> for future restarts</span>
+        </label>
+        <label class="toggle-label">
+          <input type="checkbox" id="connAutoInit" checked />
+          <span>Automatically create/reset <code>ledger_db</code> if schema is missing</span>
+        </label>
+        <div id="connectModalError" class="telemetry-error hidden"></div>
+        <div class="modal-footer">
+          <button id="connSubmitBtn" class="btn btn-primary" type="submit">Test &amp; Connect</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toastBanner" class="toast-banner hidden" role="status" aria-live="polite"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
