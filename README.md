@@ -39,3 +39,19 @@ python app.py
 ```
 
 Open **http://localhost:8000** in your browser, connect with your local MySQL 8.4 credentials (or configure `.env` from `.env.example`), and click **Create & Seed `ledger_db`**.
+
+## Safety notes
+
+- **Local demo only:** the app has no login and its SQL console executes SQL against the connected database. It binds to `127.0.0.1`; do not port-forward it or deploy it publicly without adding authentication and authorization first.
+- **Reset deletes data:** Create & Seed / Initialize drops and recreates the ledger tables in the target database. The UI and API require explicit confirmation (`confirm_reset=true`) before doing this.
+- **Saved credentials are plain text:** choosing “Save credentials” writes the MySQL password to a local `.env` file. It is git-ignored, but anyone who can read that file can read the password.
+- Money amounts are accepted as decimal values in the API and stored as MySQL `DECIMAL`, avoiding binary floating-point rounding.
+
+## Development
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest -q
+```
+
+The MySQL integration tests are skipped unless `MYSQL_INTEGRATION=1` is set with `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASSWORD`, and `MYSQL_DATABASE` pointing at a disposable test database. GitHub Actions runs both the unit tests and the MySQL 8.4 integration tests.

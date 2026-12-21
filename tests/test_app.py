@@ -283,3 +283,50 @@ def test_test_connection_handles_uppercase_information_schema_keys(monkeypatch) 
     info = studio_app.db.test_connection(host="127.0.0.1", port=3306, user="root", password="x", database="ledger_db")
     assert info["schema_ready"] is True
     assert info["counts"] == {"tables": 6, "views": 3, "triggers": 5, "procedures": 5}
+
+
+def test_init_db_requires_explicit_reset_confirmation(monkeypatch) -> None:
+    called = []
+    monkeypatch.setattr(
+        studio_app.db,
+        "initialize_database",
+        lambda: called.append(True) or {"ok": True},
+    )
+
+    missing = client.post("/api/init-db")
+    assert missing.status_code == 400
+    assert "confirm_reset=true" in missing.json()["detail"]
+    assert called == []
+
+    refused = client.post("/api/init-db", json={"confirm_reset": False})
+    assert refused.status_code == 400
+    assert called == []
+
+    confirmed = client.post("/api/init-db", json={"confirm_reset": True})
+    assert confirmed.status_code == 200
+    assert confirmed.json() == {"ok": True}
+    assert called == [True]
+
+
+def test_money_amounts_are_decimal_not_float(monkeypatch) -> None:
+    from decimal import Decimal
+
+    captured = {}
+
+    def fake_tracked_call(call_sql, params, **kwargs):
+        captured["params"] = params
+        return {"ok": True, "executed_sql": kwargs["display_sql"]}
+
+    monkeypatch.setattr(studio_app.db, "run_tracked_call", fake_tracked_call)
+    res = client.post(
+        "/api/procedures/tx",
+        json={
+            "account_id": 1,
+            "tx_type": "DEPOSIT",
+            "amount": "123456789012.34",
+            "description": "precision check",
+        },
+    )
+    assert res.status_code == 200
+    assert captured["params"][2] == Decimal("123456789012.34")
+    assert isinstance(captured["params"][2], Decimal)
