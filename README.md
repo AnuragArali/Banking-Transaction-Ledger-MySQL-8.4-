@@ -54,4 +54,4 @@ pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-The MySQL integration tests are skipped unless `MYSQL_INTEGRATION=1` is set with `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASSWORD`, and `MYSQL_DATABASE` pointing at a disposable test database. GitHub Actions runs both the unit tests and the MySQL 8.4 integration tests.
+The MySQL integration tests are skipped unless `MYSQL_INTEGRATION=1` is set with `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASSWORD`, and `MYSQL_DATABASE` pointing at a disposable test database. In CI, run the same command with a MySQL 8.4 service and those environment variables set.
