@@ -840,6 +840,12 @@ async function handleInitDb() {
     $("#connectModal").classList.remove("hidden");
     return;
   }
+  const confirmed = window.confirm(
+    `Reset ${state.database || "ledger_db"}? This drops and recreates the ledger tables, ` +
+      "deleting existing customers, accounts, transactions, audit logs, and fraud alerts " +
+      "in that database before reseeding demo data."
+  );
+  if (!confirmed) return;
   const btns = [$("#btnInitDb"), $("#btnBannerInit")];
   const prevLabels = btns.map((b) => b.textContent);
   btns.forEach((b) => {
@@ -847,7 +853,10 @@ async function handleInitDb() {
     b.textContent = "Initializing...";
   });
   try {
-    const res = await apiJson("/api/init-db", { method: "POST" });
+    const res = await apiJson("/api/init-db", {
+      method: "POST",
+      body: JSON.stringify({ confirm_reset: true }),
+    });
     $("#statementResultCard")?.classList.add("hidden");
     $("#triggerDemoBanner")?.classList.add("hidden");
     await refreshStatus();

@@ -526,11 +526,11 @@ ORDER BY a.balance DESC;</textarea>
         </label>
         <label class="toggle-label">
           <input type="checkbox" name="save_env" id="connSaveEnv" />
-          <span>Save credentials to local <code>.env</code> for future restarts</span>
+          <span>Save credentials in plain text to local <code>.env</code> for future restarts (local demo only)</span>
         </label>
         <label class="toggle-label">
           <input type="checkbox" id="connAutoInit" checked />
-          <span>Automatically create/reset <code>ledger_db</code> if schema is missing</span>
+          <span>Offer to create/reset <code>ledger_db</code> if schema is missing (you will be asked to confirm data deletion)</span>
         </label>
         <div id="connectModalError" class="telemetry-error hidden"></div>
         <div class="modal-footer">

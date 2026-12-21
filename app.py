@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
 from pathlib import Path
 from typing import Literal
 
@@ -19,7 +20,7 @@ STATIC_DIR = BASE_DIR / "static"
 
 app = FastAPI(
     title="SQL Ledger Studio — MySQL 8.4 DBMS Showcase",
-    description="Interactive SQL-first Banking & Transaction Ledger highlighting Basics of SQL, Triggers, and Stored Procedures.",
+    description="Local-only interactive SQL-first Banking & Transaction Ledger. Do not expose this unauthenticated SQL console beyond your own machine.",
     version="1.0.0",
 )
 
@@ -42,6 +43,12 @@ class ConnectRequest(BaseModel):
     use_saved_password: bool = False
 
 
+class InitDbRequest(BaseModel):
+    # Initialization drops and recreates the ledger tables, so callers must
+    # explicitly confirm that existing data in the target database may be lost.
+    confirm_reset: bool = False
+
+
 class SqlExecuteRequest(BaseModel):
     sql: str = Field(..., min_length=1)
     read_only: bool = False
@@ -51,25 +58,25 @@ class OpenAccountRequest(BaseModel):
     customer_id: int = Field(..., ge=1)
     branch_id: int = Field(..., ge=1)
     account_type: Literal["SAVINGS", "CHECKING", "FIXED_DEPOSIT"]
-    initial_deposit: float = Field(..., gt=0)
+    initial_deposit: Decimal = Field(..., gt=0, max_digits=14, decimal_places=2)
 
 
 class TxRequest(BaseModel):
     account_id: int = Field(..., ge=1)
     tx_type: Literal["DEPOSIT", "WITHDRAWAL"]
-    amount: float = Field(..., gt=0)
+    amount: Decimal = Field(..., gt=0, max_digits=14, decimal_places=2)
     description: str = ""
 
 
 class TransferRequest(BaseModel):
     from_account_id: int = Field(..., ge=1)
     to_account_id: int = Field(..., ge=1)
-    amount: float = Field(..., gt=0)
+    amount: Decimal = Field(..., gt=0, max_digits=14, decimal_places=2)
     note: str = ""
 
 
 class InterestRequest(BaseModel):
-    bonus_rate: float = Field(default=0.50, ge=0.0, le=10.0)
+    bonus_rate: Decimal = Field(default=Decimal("0.50"), ge=0, le=10, max_digits=5, decimal_places=2)
 
 
 class StatementRequest(BaseModel):
@@ -158,7 +165,16 @@ def api_connect(req: ConnectRequest) -> dict:
 
 
 @app.post("/api/init-db")
-def api_init_db() -> dict:
+def api_init_db(req: InitDbRequest | None = None) -> dict:
+    if req is None or not req.confirm_reset:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Database initialization drops and recreates the ledger tables. "
+                "Resend with confirm_reset=true only if existing data in the "
+                "target database may be deleted."
+            ),
+        )
     try:
         return db.initialize_database()
     except ValueError as exc:
